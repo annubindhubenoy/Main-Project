@@ -10,6 +10,7 @@ import UserDashboard from "./pages/UserDashboard";
 import UserProfile from "./pages/UserProfile";
 import WorkerDashboard from "./pages/WorkerDashboard";
 import WorkerProfile from "./pages/WorkerProfile";
+import WorkerAvailability from "./pages/WorkerAvailability";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminUsers from "./pages/AdminUsers";
 import AdminWorkers from "./pages/AdminWorkers";
@@ -19,6 +20,11 @@ import WorkerVerification from "./pages/WorkerVerification";
 import BookService from "./pages/BookService";
 import Services from "./pages/Services";
 import SelectLocation from "./pages/SelectLocation";
+import WorkerBookingPage from "./pages/WorkerBooking";
+import UserBookings from "./pages/UserBookings";
+import WorkerBookings from "./pages/WorkerBookings";
+import BookingSuccess from "./pages/BookingSuccess";
+import AdminBookings from "./pages/AdminBookings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -37,13 +43,19 @@ const App = () => (
           <Route path="/user/profile" element={<UserProfile />} />
           <Route path="/worker/dashboard" element={<WorkerDashboard />} />
           <Route path="/worker/profile" element={<WorkerProfile />} />
+          <Route path="/worker/availability" element={<WorkerAvailability />} />
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/workers" element={<AdminWorkers />} />
+          <Route path="/admin/bookings" element={<AdminBookings />} />
           <Route path="/admin/verification" element={<AdminVerification />} />
           <Route path="/admin/wages" element={<AdminWages />} />
           <Route path="/worker/verification" element={<WorkerVerification />} />
           <Route path="/book-service" element={<BookService />} />
+          <Route path="/worker-booking/:workerId" element={<WorkerBookingPage />} />
+          <Route path="/user/bookings" element={<UserBookings />} />
+          <Route path="/user/booking/:bookingId/success" element={<BookingSuccess />} />
+          <Route path="/worker/requests" element={<WorkerBookings />} />
           <Route path="/services" element={<Services />} />
           <Route path="/select-location" element={<SelectLocation />} />
           <Route path="*" element={<NotFound />} />

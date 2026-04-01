@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from .models import User, Service, Booking, Review
+from .models import User, Service, Booking, Review, ExperienceWage, WorkerAvailability
 
 
 @admin.register(Service)
@@ -20,6 +20,20 @@ class BookingAdmin(admin.ModelAdmin):
 class ReviewAdmin(admin.ModelAdmin):
     list_display = ['user', 'worker', 'booking', 'rating', 'created_at']
     list_filter = ['rating']
+
+
+@admin.register(ExperienceWage)
+class ExperienceWageAdmin(admin.ModelAdmin):
+    list_display = ['experience_level', 'minimum_wage', 'hourly_wage', 'daily_wage', 'updated_at']
+    search_fields = ['experience_level']
+
+
+@admin.register(WorkerAvailability)
+class WorkerAvailabilityAdmin(admin.ModelAdmin):
+    list_display = ['worker', 'date', 'time_slot', 'is_available', 'notes', 'updated_at']
+    list_filter = ['is_available', 'time_slot', 'date']
+    search_fields = ['worker__name', 'worker__email']
+    ordering = ['-date', 'time_slot']
 
 
 @admin.register(User)

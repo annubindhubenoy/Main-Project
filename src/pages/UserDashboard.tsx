@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
-import { Home, Calendar, Star, User, Sparkles, Paintbrush, Wrench, Zap, TreePine, Bug, Tv, WashingMachine, Refrigerator, Droplets, Flame, Briefcase } from "lucide-react";
+import { Home, Calendar, Star, User, Sparkles, Paintbrush, Wrench, Zap, TreePine, Bug, Tv, WashingMachine, Refrigerator, Droplets, Flame, Briefcase, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -10,6 +10,7 @@ const API_URL = "http://localhost:8000/api/auth";
 
 const navItems = [
   { title: "Overview", url: "/user/dashboard", icon: Home },
+  { title: "Find Workers", url: "/user/find-workers", icon: Search },
   { title: "Services", url: "/services", icon: Briefcase },
   { title: "My Bookings", url: "/user/bookings", icon: Calendar },
   { title: "Reviews", url: "/user/reviews", icon: Star },

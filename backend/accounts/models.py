@@ -19,16 +19,29 @@ class Booking(models.Model):
         ('cancelled', 'Cancelled'),
     ]
     
+    TIME_SLOT_CHOICES = [
+        ('morning', 'Morning (6 AM - 12 PM)'),
+        ('afternoon', 'Afternoon (12 PM - 4 PM)'),
+        ('evening', 'Evening (4 PM - 9 PM)'),
+        ('full_day', 'Full Day'),
+    ]
+    
     user = models.ForeignKey('User', on_delete=models.CASCADE, related_name='bookings')
     service = models.ForeignKey(Service, on_delete=models.CASCADE, related_name='bookings')
     worker = models.ForeignKey('User', on_delete=models.SET_NULL, null=True, blank=True, related_name='worker_bookings')
     date = models.DateField()
+    time_slot = models.CharField(max_length=20, choices=TIME_SLOT_CHOICES, default='full_day')
+    service_address = models.TextField(default='')
+    service_description = models.TextField(blank=True, default='')
+    work_hours = models.IntegerField(default=8)
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     
     def __str__(self):
-        return f"{self.service.name} - {self.user.name}"
+        return f"{self.service.name} - {self.user.name} with {self.worker.name if self.worker else 'No worker'}"
 
 
 class Review(models.Model):
@@ -77,6 +90,31 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault('is_superuser', True)
         extra_fields.setdefault('role', 'admin')
         return self.create_user(email, password, **extra_fields)
+
+
+class WorkerAvailability(models.Model):
+    """Worker availability calendar - tracks which days and time slots a worker is available"""
+    TIME_SLOT_CHOICES = [
+        ('morning', 'Morning (6 AM - 12 PM)'),
+        ('afternoon', 'Afternoon (12 PM - 4 PM)'),
+        ('evening', 'Evening (4 PM - 9 PM)'),
+        ('full_day', 'Full Day'),
+    ]
+    
+    worker = models.ForeignKey('User', on_delete=models.CASCADE, related_name='availability')
+    date = models.DateField()
+    time_slot = models.CharField(max_length=20, choices=TIME_SLOT_CHOICES, default='full_day')
+    is_available = models.BooleanField(default=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        unique_together = ['worker', 'date', 'time_slot']
+        ordering = ['date', 'time_slot']
+    
+    def __str__(self):
+        return f"{self.worker.name} - {self.date} - {self.get_time_slot_display()} - {'Available' if self.is_available else 'Unavailable'}"
 
 
 class User(AbstractBaseUser, PermissionsMixin):

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Home, Calendar, Star, User, MapPin, Search, CheckCircle, Briefcase, Clock, IndianRupee, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ interface Worker {
 
 const BookService = () => {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const serviceFromUrl = searchParams.get("service") || "";
   const [selectedService, setSelectedService] = useState(serviceFromUrl);
@@ -449,7 +450,10 @@ const BookService = () => {
                       </div>
 
                       {/* Book Button */}
-                      <Button className="w-full mt-4">
+                      <Button 
+                        className="w-full mt-4"
+                        onClick={() => navigate(`/worker-booking/${worker.id}`)}
+                      >
                         Book Now
                       </Button>
                     </div>

@@ -8,7 +8,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .models import User, Booking, Review, Service, ExperienceWage
+from .models import User, Booking, Review, Service, ExperienceWage, WorkerAvailability
+from django.db.models import Q
 
 
 def generate_token(user):
@@ -807,10 +808,15 @@ def worker_dashboard(request):
             recent_requests.append({
                 'id': booking.id,
                 'user': booking.user.name,
+                'user_phone': booking.user.phone,
                 'service': booking.service.name,
-                'location': 'Kochi, Ernakulam',  # Default location
                 'date': booking.date.strftime('%Y-%m-%d'),
-                'status': booking.status.capitalize(),
+                'time_slot': booking.get_time_slot_display(),
+                'service_address': booking.service_address,
+                'service_description': booking.service_description,
+                'work_hours': booking.work_hours,
+                'total_amount': str(booking.total_amount),
+                'status': booking.status,
             })
         
         # Get verification status
@@ -1208,5 +1214,551 @@ def get_verified_workers(request):
     except User.DoesNotExist:
         return Response(
             {'error': 'User not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+
+@api_view(['GET', 'POST'])
+def worker_availability(request):
+    """Get or update worker availability calendar with time slots"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        worker = User.objects.get(id=payload['user_id'], role='worker')
+        
+        if request.method == 'GET':
+            # Get year and month from query params (default to current month)
+            year = request.query_params.get('year')
+            month = request.query_params.get('month')
+            
+            if not year or not month:
+                now = datetime.datetime.now()
+                year = now.year
+                month = now.month
+            else:
+                year = int(year)
+                month = int(month)
+            
+            # Get all availability records for the month
+            availabilities = WorkerAvailability.objects.filter(
+                worker=worker,
+                date__year=year,
+                date__month=month
+            )
+            
+            # Format availability data by date and time slots
+            availability_by_date = {}
+            for avail in availabilities:
+                date_str = avail.date.strftime('%Y-%m-%d')
+                if date_str not in availability_by_date:
+                    availability_by_date[date_str] = {
+                        'morning': None,
+                        'afternoon': None,
+                        'evening': None,
+                        'full_day': None
+                    }
+                
+                availability_by_date[date_str][avail.time_slot] = {
+                    'id': avail.id,
+                    'is_available': avail.is_available,
+                    'notes': avail.notes,
+                    'time_slot': avail.time_slot
+                }
+            
+            # Convert to list format
+            availability_data = []
+            for date_str, slots in availability_by_date.items():
+                availability_data.append({
+                    'date': date_str,
+                    'slots': slots
+                })
+            
+            return Response({
+                'year': year,
+                'month': month,
+                'availability': availability_data
+            })
+        
+        elif request.method == 'POST':
+            data = request.data
+            availability_updates = data.get('availability', [])
+            
+            if not availability_updates:
+                return Response(
+                    {'error': 'Availability data is required'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            updated_count = 0
+            for update in availability_updates:
+                date_str = update.get('date')
+                time_slot = update.get('time_slot', 'full_day')
+                is_available = update.get('is_available', True)
+                notes = update.get('notes', '')
+                
+                if not date_str:
+                    continue
+                
+                try:
+                    date = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
+                    
+                    # Update or create availability record
+                    availability, created = WorkerAvailability.objects.update_or_create(
+                        worker=worker,
+                        date=date,
+                        time_slot=time_slot,
+                        defaults={
+                            'is_available': is_available,
+                            'notes': notes
+                        }
+                    )
+                    updated_count += 1
+                    
+                except ValueError:
+                    continue
+            
+            return Response({
+                'message': f'Availability updated successfully',
+                'updated_count': updated_count
+            })
+        
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'Worker not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except Exception as e:
+        return Response(
+            {'error': f'Server error: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['GET'])
+def get_worker_details(request, worker_id):
+    """Get detailed worker information for booking page"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        worker = User.objects.get(id=worker_id, role='worker')
+        
+        # Get wage details
+        wage_details = {
+            'minimum_wage': None,
+            'hourly_wage': None,
+            'daily_wage': None
+        }
+        if worker.experience:
+            try:
+                exp_wage = ExperienceWage.objects.get(experience_level=worker.experience)
+                wage_details = {
+                    'minimum_wage': str(exp_wage.minimum_wage),
+                    'hourly_wage': str(exp_wage.hourly_wage),
+                    'daily_wage': str(exp_wage.daily_wage)
+                }
+            except ExperienceWage.DoesNotExist:
+                pass
+        
+        return Response({
+            'id': worker.id,
+            'name': worker.name,
+            'email': worker.email,
+            'phone': worker.phone,
+            'district': worker.district or '',
+            'job_role': worker.job_role or '',
+            'location': worker.location or '',
+            'experience': worker.experience or '',
+            'wage': str(worker.wage) if worker.wage else None,
+            'hourly_wage': wage_details['hourly_wage'],
+            'daily_wage': wage_details['daily_wage'],
+            'profile_picture': f"/media/{worker.profile_picture}" if worker.profile_picture else None,
+            'verification_status': worker.verification_status,
+        })
+        
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'Worker not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+
+@api_view(['GET'])
+def get_worker_availability_for_booking(request, worker_id):
+    """Get worker availability for a specific month (for booking calendar)"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        # Get year and month from query params (default to current month)
+        year = request.query_params.get('year')
+        month = request.query_params.get('month')
+        
+        if not year or not month:
+            now = datetime.datetime.now()
+            year = now.year
+            month = now.month
+        else:
+            year = int(year)
+            month = int(month)
+        
+        # Get worker's availability for the month
+        availabilities = WorkerAvailability.objects.filter(
+            worker_id=worker_id,
+            date__year=year,
+            date__month=month,
+            is_available=True
+        )
+        
+        # Format available dates with time slots
+        available_dates = {}
+        for avail in availabilities:
+            date_str = avail.date.strftime('%Y-%m-%d')
+            if date_str not in available_dates:
+                available_dates[date_str] = []
+            available_dates[date_str].append(avail.time_slot)
+        
+        return Response({
+            'year': year,
+            'month': month,
+            'available_dates': available_dates
+        })
+        
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'Worker not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+
+@api_view(['POST'])
+def create_booking(request, worker_id):
+    """Create a new booking with a worker"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        user = User.objects.get(id=payload['user_id'])
+        worker = User.objects.get(id=worker_id, role='worker')
+        
+        data = request.data
+        
+        # Validate required fields
+        required_fields = ['date', 'time_slot', 'service_address', 'work_hours']
+        missing_fields = [field for field in required_fields if not data.get(field)]
+        if missing_fields:
+            return Response(
+                {'error': f'Missing required fields: {", ".join(missing_fields)}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validate worker availability
+        booking_date = datetime.datetime.strptime(data['date'], '%Y-%m-%d').date()
+        time_slot = data.get('time_slot', 'full_day')
+        
+        availability_exists = WorkerAvailability.objects.filter(
+            worker=worker,
+            date=booking_date,
+            time_slot=time_slot,
+            is_available=True
+        ).exists()
+        
+        if not availability_exists:
+            # Check if worker has full_day availability
+            availability_exists = WorkerAvailability.objects.filter(
+                worker=worker,
+                date=booking_date,
+                time_slot='full_day',
+                is_available=True
+            ).exists()
+        
+        if not availability_exists:
+            return Response(
+                {'error': 'Worker is not available on the selected date/time slot'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Get or create service
+        service_name = data.get('service', worker.job_role or 'General Service')
+        service, created = Service.objects.get_or_create(
+            name=service_name,
+            defaults={'description': f'{service_name} service', 'price': worker.wage or 0}
+        )
+        
+        # Calculate total amount based on work hours and worker's hourly wage
+        work_hours = int(data['work_hours'])
+        hourly_wage = float(worker.wage or 0) / 8  # Assuming 8 hours per day
+        total_amount = hourly_wage * work_hours
+        
+        # Create booking
+        booking = Booking.objects.create(
+            user=user,
+            worker=worker,
+            service=service,
+            date=booking_date,
+            time_slot=time_slot,
+            service_address=data['service_address'],
+            service_description=data.get('service_description', ''),
+            work_hours=work_hours,
+            total_amount=total_amount,
+            amount=total_amount,
+            status='pending'
+        )
+        
+        return Response({
+            'message': 'Booking request sent successfully',
+            'booking': {
+                'id': booking.id,
+                'worker_name': worker.name,
+                'service': service.name,
+                'date': booking.date.strftime('%Y-%m-%d'),
+                'time_slot': booking.get_time_slot_display(),
+                'service_address': booking.service_address,
+                'work_hours': booking.work_hours,
+                'total_amount': str(booking.total_amount),
+                'status': booking.status
+            }
+        }, status=status.HTTP_201_CREATED)
+        
+    except User.DoesNotExist as e:
+        return Response(
+            {'error': 'User or worker not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except ValueError as e:
+        return Response(
+            {'error': f'Invalid data format: {str(e)}'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    except Exception as e:
+        return Response(
+            {'error': f'Server error: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['GET'])
+def get_user_bookings(request):
+    """Get all bookings for the authenticated user"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        user = User.objects.get(id=payload['user_id'])
+        
+        # Get all bookings for this user
+        bookings = Booking.objects.filter(user=user).order_by('-created_at')
+        
+        bookings_data = []
+        for booking in bookings:
+            bookings_data.append({
+                'id': booking.id,
+                'worker': {
+                    'id': booking.worker.id if booking.worker else None,
+                    'name': booking.worker.name if booking.worker else 'Not assigned',
+                },
+                'service': booking.service.name,
+                'date': booking.date.strftime('%Y-%m-%d'),
+                'time_slot': booking.get_time_slot_display(),
+                'service_address': booking.service_address,
+                'service_description': booking.service_description,
+                'work_hours': booking.work_hours,
+                'total_amount': str(booking.total_amount),
+                'status': booking.status,
+                'created_at': booking.created_at.isoformat()
+            })
+        
+        return Response(bookings_data)
+        
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'User not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+
+@api_view(['GET'])
+def get_worker_bookings(request):
+    """Get all booking requests for the authenticated worker"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        worker = User.objects.get(id=payload['user_id'], role='worker')
+        
+        # Get all bookings for this worker
+        bookings = Booking.objects.filter(worker=worker).order_by('-created_at')
+        
+        bookings_data = []
+        for booking in bookings:
+            bookings_data.append({
+                'id': booking.id,
+                'user': {
+                    'id': booking.user.id,
+                    'name': booking.user.name,
+                    'phone': booking.user.phone,
+                },
+                'service': booking.service.name,
+                'date': booking.date.strftime('%Y-%m-%d'),
+                'time_slot': booking.get_time_slot_display(),
+                'service_address': booking.service_address,
+                'service_description': booking.service_description,
+                'work_hours': booking.work_hours,
+                'total_amount': str(booking.total_amount),
+                'status': booking.status,
+                'created_at': booking.created_at.isoformat()
+            })
+        
+        return Response(bookings_data)
+        
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'Worker not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+
+@api_view(['PUT'])
+def update_booking_status(request, booking_id):
+    """Update booking status (for workers to accept/reject bookings)"""
+    auth_header = request.headers.get('Authorization')
+    
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return Response(
+            {'error': 'Authentication required'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    token = auth_header.split(' ')[1]
+    payload = decode_token(token)
+    
+    if not payload:
+        return Response(
+            {'error': 'Invalid or expired token'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+    
+    try:
+        worker = User.objects.get(id=payload['user_id'], role='worker')
+        booking = Booking.objects.get(id=booking_id, worker=worker)
+        
+        data = request.data
+        action = data.get('action')  # 'accept' or 'reject'
+        
+        if action == 'accept':
+            booking.status = 'confirmed'
+            message = 'Booking accepted successfully'
+        elif action == 'reject':
+            booking.status = 'cancelled'
+            message = 'Booking rejected successfully'
+        else:
+            return Response(
+                {'error': 'Invalid action. Must be "accept" or "reject"'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        booking.save()
+        
+        return Response({
+            'message': message,
+            'booking': {
+                'id': booking.id,
+                'status': booking.status
+            }
+        })
+        
+    except Booking.DoesNotExist:
+        return Response(
+            {'error': 'Booking not found'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except User.DoesNotExist:
+        return Response(
+            {'error': 'Worker not found'},
             status=status.HTTP_404_NOT_FOUND
         )

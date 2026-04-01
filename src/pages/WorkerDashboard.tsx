@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
-import { Home, ClipboardCheck, Wallet, Star, User, ShieldCheck, AlertCircle, CheckCircle, XCircle, RefreshCw } from "lucide-react";
+import { Home, ClipboardCheck, Wallet, Star, User, ShieldCheck, AlertCircle, CheckCircle, XCircle, RefreshCw, Calendar as CalendarIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
+import WorkerAvailabilityCalendar from "@/components/WorkerAvailabilityCalendar";
 
 const API_URL = "http://localhost:8000/api/auth";
 
 const navItems = [
   { title: "Overview", url: "/worker/dashboard", icon: Home },
+  { title: "Availability", url: "/worker/availability", icon: CalendarIcon },
   { title: "Verification", url: "/worker/verification", icon: ShieldCheck },
   { title: "Service Requests", url: "/worker/requests", icon: ClipboardCheck },
   { title: "Earnings", url: "/worker/earnings", icon: Wallet },
@@ -43,9 +45,14 @@ interface WorkerData {
   recent_requests: Array<{
     id: number;
     user: string;
+    user_phone: string;
     service: string;
-    location: string;
     date: string;
+    time_slot: string;
+    service_address: string;
+    service_description: string;
+    work_hours: number;
+    total_amount: string;
     status: string;
   }>;
   verification_status?: string;
@@ -258,27 +265,63 @@ const WorkerDashboard = () => {
           </div>
         </div>
 
+        {/* Availability Calendar */}
+        <div className="bg-card rounded-xl shadow-card p-5">
+          <WorkerAvailabilityCalendar />
+        </div>
+
         {/* Service Requests */}
         <div className="bg-card rounded-xl shadow-card">
           <div className="flex items-center justify-between p-5 border-b border-border">
-            <h2 className="font-heading text-lg text-foreground">Service Requests</h2>
-            <Button variant="ghost" size="sm">View All</Button>
+            <h2 className="font-heading text-lg text-foreground">Booking Requests</h2>
+            <Link to="/worker/requests">
+              <Button variant="ghost" size="sm">View All</Button>
+            </Link>
           </div>
           <div className="divide-y divide-border">
             {recentRequests.length === 0 ? (
               <div className="p-5 text-center text-muted-foreground">
-                No service requests yet
+                No booking requests yet
               </div>
             ) : (
               recentRequests.map((r) => (
-                <div key={r.id} className="flex items-center justify-between p-5">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{r.user}</p>
-                    <p className="text-xs text-muted-foreground">{r.service} · {r.location} · {r.date}</p>
+                <div key={r.id} className="p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{r.user}</p>
+                      <p className="text-xs text-muted-foreground">{r.service}</p>
+                    </div>
+                    <Badge 
+                      variant={r.status === "confirmed" ? "default" : r.status === "pending" ? "outline" : "secondary"} 
+                      className={r.status === "confirmed" ? "bg-green-600" : r.status === "pending" ? "bg-yellow-600" : ""}
+                    >
+                      {r.status}
+                    </Badge>
                   </div>
-                  <Badge variant={r.status === "Completed" ? "default" : r.status === "Pending" ? "outline" : "secondary"} className={r.status === "Completed" ? "bg-primary" : ""}>
-                    {r.status}
-                  </Badge>
+                  <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                    <div>
+                      <span className="font-medium">Date:</span> {new Date(r.date).toLocaleDateString()}
+                    </div>
+                    <div>
+                      <span className="font-medium">Time:</span> {r.time_slot.replace(/\s*\(.*\)/g, '')}
+                    </div>
+                    <div>
+                      <span className="font-medium">Duration:</span> {r.work_hours} hours
+                    </div>
+                    <div className="text-right font-semibold text-primary">
+                      ₹{parseFloat(r.total_amount).toFixed(2)}
+                    </div>
+                  </div>
+                  {r.service_address && (
+                    <p className="text-xs text-muted-foreground mt-2">
+                      <span className="font-medium">Address:</span> {r.service_address}
+                    </p>
+                  )}
+                  {r.service_description && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      <span className="font-medium">Description:</span> {r.service_description}
+                    </p>
+                  )}
                 </div>
               ))
             )}

@@ -18,4 +18,11 @@ urlpatterns = [
     path('admin/wages/', views.manage_wages, name='manage_wages'),
     path('wages/by-experience/', views.get_wage_by_experience, name='get_wage_by_experience'),
     path('workers/verified/', views.get_verified_workers, name='get_verified_workers'),
+    path('worker/availability/', views.worker_availability, name='worker_availability'),
+    path('workers/<int:worker_id>/', views.get_worker_details, name='get_worker_details'),
+    path('workers/<int:worker_id>/availability/', views.get_worker_availability_for_booking, name='get_worker_availability_for_booking'),
+    path('workers/<int:worker_id>/book/', views.create_booking, name='create_booking'),
+    path('user/bookings/', views.get_user_bookings, name='get_user_bookings'),
+    path('worker/bookings/', views.get_worker_bookings, name='get_worker_bookings'),
+    path('bookings/<int:booking_id>/status/', views.update_booking_status, name='update_booking_status'),
 ]
